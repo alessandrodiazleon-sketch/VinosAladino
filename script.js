@@ -2,6 +2,8 @@
   'use strict';
   const cfg = window.ALADINO_CONFIG;
   if (!cfg || !Array.isArray(cfg.products)) throw new Error('No se pudo cargar el catálogo.');
+  const filterEngine = window.ALADINO_FILTERS;
+  if (!filterEngine) throw new Error('No se pudo cargar el motor de filtros.');
   const products = cfg.products.map((p, index) => ({...p, index}));
   const byId = new Map(products.map(p => [p.id, p]));
   const storageKey = 'aladino-cart-v2';
@@ -9,15 +11,28 @@
   const $ = s => document.querySelector(s);
   const els = {grid:$('#productGrid'), count:$('#resultCount'), empty:$('#emptyState'), search:$('#searchInput'), category:$('#categoryFilter'), line:$('#lineFilter'), volume:$('#volumeFilter'), sort:$('#sortSelect'), chips:$('#activeFilters'), badge:$('#cartBadge'), drawer:$('#cartDrawer'), backdrop:$('#cartBackdrop'), cartItems:$('#cartItems'), cartEmpty:$('#cartEmpty'), checkout:$('#cartCheckout'), total:$('#cartTotal'), whatsapps:$('#whatsappButtons'), toast:$('#toast')};
   const money = value => new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(value).replace('PEN','S/');
-  const clean = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const escapeHTML = value => String(value).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 
   function loadCart(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');return Object.fromEntries(Object.entries(saved).filter(([id,q])=>bySafeId(id)&&Number.isInteger(q)&&q>0));}catch{return {};}}
   function bySafeId(id){return /^([VPC])-\d{3}$/.test(id);}
   function saveCart(){localStorage.setItem(storageKey,JSON.stringify(state.cart));}
-  function unique(key, list=products){return [...new Set(list.map(p=>p[key]))].sort((a,b)=>a.localeCompare(b,'es'));}
-  function fillSelect(select, values){for(const value of values){const o=document.createElement('option');o.value=value;o.textContent=value;select.append(o);}}
-  fillSelect(els.category,unique('category')); fillSelect(els.line,unique('line')); fillSelect(els.volume,unique('volume'));
+  function replaceOptions(select, values, selected){
+    const fragment=document.createDocumentFragment();
+    const all=document.createElement('option');all.value='';all.textContent='Todas';fragment.append(all);
+    for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;fragment.append(option);}
+    select.replaceChildren(fragment);select.value=selected;
+  }
+  function syncDependentFilters(){
+    const previous={...state.filters};
+    state.filters=filterEngine.reconcile(products,state.filters);
+    const options=filterEngine.getOptions(products,state.filters);
+    replaceOptions(els.category,options.categories,state.filters.category);
+    replaceOptions(els.line,options.lines,state.filters.line);
+    replaceOptions(els.volume,options.volumes,state.filters.volume);
+    els.search.value=state.filters.search;
+    els.sort.value=state.filters.sort;
+    return ['category','line','volume'].some(key=>previous[key]&&previous[key]!==state.filters[key]);
+  }
 
   function iconFor(product){
     const tall = ['Pavita','Galoncito plástico','Damajuana','Galón','Botella grande'].includes(product.container);
@@ -27,8 +42,8 @@
     return `<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M${tall?'34':'39'} 6h${tall?'32':'22'}v24c0 8 ${tall?'17':'13'} 14 ${tall?'17':'13'} 25v59H${tall?'17':'26'}V55c0-11 ${tall?'17':'13'}-17 ${tall?'17':'13'}-25z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M${tall?'17':'26'} 72h${tall?'66':'48'}" stroke="currentColor" stroke-width="3"/></svg>`;
   }
   function filtered(){
-    const f=state.filters; const q=clean(f.search);
-    let out=products.filter(p=>(!q||clean(`${p.name} ${p.line} ${p.container} ${p.volume} ${p.category}`).includes(q))&&(!f.category||p.category===f.category)&&(!f.line||p.line===f.line)&&(!f.volume||p.volume===f.volume));
+    const f=state.filters;
+    let out=filterEngine.filterProducts(products,f);
     if(f.sort==='price-asc')out.sort((a,b)=>a.price-b.price||a.index-b.index);
     if(f.sort==='price-desc')out.sort((a,b)=>b.price-a.price||a.index-b.index);
     if(f.sort==='name')out.sort((a,b)=>a.name.localeCompare(b.name,'es'));
@@ -36,7 +51,7 @@
   }
   function productCard(p){const qty=state.cart[p.id]||0;return `<article class="product-card" data-id="${p.id}"><div class="product-visual"><span class="product-code">${p.id}</span>${iconFor(p)}</div><div class="product-body"><p class="product-category">${escapeHTML(p.category)} · ${escapeHTML(p.line)}</p><h3>${escapeHTML(p.name)}</h3><div class="product-meta"><span>${escapeHTML(p.container)}</span><span>${escapeHTML(p.volume)}</span>${p.note?`<span>${escapeHTML(p.note)}</span>`:''}</div><div class="product-buy"><span class="price">${money(p.price)}</span>${qty?stepper(p.id,qty,'card-stepper'):`<button class="add-button" type="button" data-action="add" data-id="${p.id}">Agregar</button>`}</div></div></article>`;}
   function stepper(id,qty,cls){return `<div class="${cls}" aria-label="Cantidad"><button type="button" data-action="decrease" data-id="${id}" aria-label="Quitar una unidad">−</button><output aria-label="Cantidad seleccionada">${qty}</output><button type="button" data-action="increase" data-id="${id}" aria-label="Agregar una unidad">+</button></div>`;}
-  function renderProducts(){const list=filtered();els.grid.innerHTML=list.map(productCard).join('');els.count.textContent=list.length;els.empty.hidden=list.length>0;els.grid.hidden=list.length===0;renderChips();}
+  function renderProducts(){syncDependentFilters();const list=filtered();els.grid.innerHTML=list.map(productCard).join('');els.count.textContent=list.length;els.empty.hidden=list.length>0;els.grid.hidden=list.length===0;renderChips();}
   function renderChips(){const labels=[];if(state.filters.search)labels.push(`Búsqueda: ${state.filters.search}`);for(const k of ['category','line','volume'])if(state.filters[k])labels.push(state.filters[k]);els.chips.innerHTML=labels.map(x=>`<span class="filter-chip">${escapeHTML(x)}</span>`).join('');}
   function updateQty(id,delta){if(!byId.has(id))return;const next=(state.cart[id]||0)+delta;if(next<=0)delete state.cart[id];else state.cart[id]=Math.min(next,99);saveCart();renderProducts();renderCart();if(delta>0)showToast(`${byId.get(id).name} agregado`);}
   function cartStats(){return Object.entries(state.cart).reduce((a,[id,q])=>{const p=byId.get(id);if(p){a.units+=q;a.total+=p.price*q;}return a;},{units:0,total:0});}
@@ -45,11 +60,17 @@
   function renderWhatsapp(){els.whatsapps.innerHTML=cfg.whatsappNumbers.map(w=>`<button class="whatsapp-button" type="button" data-whatsapp="${w.number}"><span aria-hidden="true">✓</span>${w.display}</button>`).join('');}
   function openCart(){els.drawer.classList.add('open');els.drawer.setAttribute('aria-hidden','false');els.backdrop.hidden=false;document.body.style.overflow='hidden';$('#closeCart').focus();}
   function closeCart(){els.drawer.classList.remove('open');els.drawer.setAttribute('aria-hidden','true');els.backdrop.hidden=true;document.body.style.overflow='';$('#openCart').focus();}
-  function clearFilters(){state.filters={search:'',category:'',line:'',volume:'',sort:'catalog'};els.search.value='';els.category.value='';els.line.value='';els.volume.value='';els.sort.value='catalog';renderProducts();}
+  function clearFilters(){state.filters={search:'',category:'',line:'',volume:'',sort:'catalog'};renderProducts();}
   let toastTimer;function showToast(text){els.toast.textContent=text;els.toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>els.toast.classList.remove('show'),1800);}
   document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const {action,id}=b.dataset;if(action==='add'||action==='increase')updateQty(id,1);if(action==='decrease')updateQty(id,-1);if(action==='remove'){delete state.cart[id];saveCart();renderProducts();renderCart();}});
-  els.search.addEventListener('input',e=>{state.filters.search=e.target.value;renderProducts();});
-  for(const [el,key] of [[els.category,'category'],[els.line,'line'],[els.volume,'volume'],[els.sort,'sort']])el.addEventListener('change',e=>{state.filters[key]=e.target.value;renderProducts();});
+  function applyFilter(key,value){
+    state.filters[key]=value;
+    const adjusted=syncDependentFilters();
+    renderProducts();
+    if(adjusted)showToast('Se ajustaron filtros que ya no eran compatibles');
+  }
+  els.search.addEventListener('input',e=>applyFilter('search',e.target.value));
+  for(const [el,key] of [[els.category,'category'],[els.line,'line'],[els.volume,'volume'],[els.sort,'sort']])el.addEventListener('change',e=>applyFilter(key,e.target.value));
   $('#clearFilters').addEventListener('click',clearFilters);$('#emptyClear').addEventListener('click',clearFilters);$('#openCart').addEventListener('click',openCart);$('#closeCart').addEventListener('click',closeCart);els.backdrop.addEventListener('click',closeCart);$('#continueShopping').addEventListener('click',closeCart);
   $('#clearCart').addEventListener('click',()=>{if(confirm('¿Vaciar todos los productos del pedido?')){state.cart={};saveCart();renderProducts();renderCart();}});
   els.whatsapps.addEventListener('click',e=>{const b=e.target.closest('[data-whatsapp]');if(!b)return;const msg=buildMessage();if(msg)window.open(`https://wa.me/${b.dataset.whatsapp}?text=${encodeURIComponent(msg)}`,'_blank','noopener');});

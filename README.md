@@ -5,6 +5,8 @@ Tienda estática para GitHub Pages con **110 productos unitarios** del catálogo
 ## Funciones
 - Cada combinación de línea, presentación y variedad se muestra como producto independiente.
 - Buscador, filtros y orden por precio/nombre.
+- Filtros dependientes: categoría, línea y presentación solo muestran combinaciones compatibles.
+- Al cambiar categoría o buscar un producto, las selecciones incompatibles se restablecen automáticamente.
 - Cantidad individual con botones + y -.
 - Carrito persistente en el navegador.
 - Total en soles y pedido listo para WhatsApp a 928 167 707 o 981 527 906.
@@ -12,7 +14,7 @@ Tienda estática para GitHub Pages con **110 productos unitarios** del catálogo
 
 ## Publicar con GitHub Desktop
 1. Extrae este paquete.
-2. Copia `index.html`, `styles.css`, `script.js`, `config.js` y la carpeta `assets` dentro de la carpeta local del repositorio `VinosAladino`.
+2. Copia `index.html`, `styles.css`, `script.js`, `filters.js`, `config.js` y la carpeta `assets` dentro de la carpeta local del repositorio `VinosAladino`.
 3. Acepta reemplazar los archivos existentes cuando Windows lo solicite.
 4. En GitHub Desktop, escribe el resumen: `Agregar catálogo unitario con carrito`.
 5. Pulsa **Commit to main** y luego **Push origin**.

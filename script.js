@@ -1,79 +1,326 @@
 (() => {
-  'use strict';
-  const cfg = window.ALADINO_CONFIG;
-  if (!cfg || !Array.isArray(cfg.products)) throw new Error('No se pudo cargar el catálogo.');
-  const filterEngine = window.ALADINO_FILTERS;
-  if (!filterEngine) throw new Error('No se pudo cargar el motor de filtros.');
-  const products = cfg.products.map((p, index) => ({...p, index}));
-  const byId = new Map(products.map(p => [p.id, p]));
-  const storageKey = 'aladino-cart-v2';
-  const state = {cart: loadCart(), filters:{search:'',category:'',line:'',volume:'',sort:'catalog'}};
-  const $ = s => document.querySelector(s);
-  const els = {grid:$('#productGrid'), count:$('#resultCount'), empty:$('#emptyState'), search:$('#searchInput'), category:$('#categoryFilter'), line:$('#lineFilter'), volume:$('#volumeFilter'), sort:$('#sortSelect'), chips:$('#activeFilters'), badge:$('#cartBadge'), drawer:$('#cartDrawer'), backdrop:$('#cartBackdrop'), cartItems:$('#cartItems'), cartEmpty:$('#cartEmpty'), checkout:$('#cartCheckout'), total:$('#cartTotal'), whatsapps:$('#whatsappButtons'), toast:$('#toast')};
-  const money = value => new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(value).replace('PEN','S/');
-  const escapeHTML = value => String(value).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+  "use strict";
 
-  function loadCart(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');return Object.fromEntries(Object.entries(saved).filter(([id,q])=>bySafeId(id)&&Number.isInteger(q)&&q>0));}catch{return {};}}
-  function bySafeId(id){return /^([VPC])-\d{3}$/.test(id);}
-  function saveCart(){localStorage.setItem(storageKey,JSON.stringify(state.cart));}
-  function replaceOptions(select, values, selected){
-    const fragment=document.createDocumentFragment();
-    const all=document.createElement('option');all.value='';all.textContent='Todas';fragment.append(all);
-    for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;fragment.append(option);}
-    select.replaceChildren(fragment);select.value=selected;
-  }
-  function syncDependentFilters(){
-    const previous={...state.filters};
-    state.filters=filterEngine.reconcile(products,state.filters);
-    const options=filterEngine.getOptions(products,state.filters);
-    replaceOptions(els.category,options.categories,state.filters.category);
-    replaceOptions(els.line,options.lines,state.filters.line);
-    replaceOptions(els.volume,options.volumes,state.filters.volume);
-    els.search.value=state.filters.search;
-    els.sort.value=state.filters.sort;
-    return ['category','line','volume'].some(key=>previous[key]&&previous[key]!==state.filters[key]);
+  const groups = Array.isArray(window.CATALOG_GROUPS) ? window.CATALOG_GROUPS : [];
+  const sections = [
+    { category: "vinos", label: "Vinos", anchor: "vinos" },
+    { category: "piscos", label: "Piscos", anchor: "piscos" },
+    { category: "cremas-complementos", label: "Cremas y complementos", anchor: "cremas-complementos" }
+  ];
+
+  const els = {
+    ageGate: document.getElementById("ageGate"),
+    confirmAge: document.getElementById("confirmAge"),
+    denyAge: document.getElementById("denyAge"),
+    ageDenied: document.getElementById("ageDenied"),
+    site: document.getElementById("site"),
+    catalogRoot: document.getElementById("catalogRoot"),
+    searchInput: document.getElementById("searchInput"),
+    resultsCount: document.getElementById("resultsCount"),
+    emptyState: document.getElementById("emptyState"),
+    clearSearch: document.getElementById("clearSearch"),
+    cartDrawer: document.getElementById("cartDrawer"),
+    drawerBackdrop: document.getElementById("drawerBackdrop"),
+    openCart: document.getElementById("openCart"),
+    closeCart: document.getElementById("closeCart"),
+    cartItems: document.getElementById("cartItems"),
+    cartEmpty: document.getElementById("cartEmpty"),
+    cartCount: document.getElementById("cartCount"),
+    cartTotal: document.getElementById("cartTotal"),
+    sendWhatsApp: document.getElementById("sendWhatsApp"),
+    clearCart: document.getElementById("clearCart"),
+    orderPhone: document.getElementById("orderPhone"),
+    toast: document.getElementById("toast"),
+    menuToggle: document.getElementById("menuToggle"),
+    mainNav: document.getElementById("mainNav")
+  };
+
+  let activeCategory = "all";
+  let searchTerm = "";
+  let cart = loadCart();
+  let toastTimer;
+
+  const normalize = (value) => String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+  const slugify = (value) => normalize(value)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+
+  const formatMoney = (value) => `S/ ${Number(value).toFixed(2)}`;
+
+  function getProduct(group, name, price) {
+    return {
+      id: `${group.id}-${slugify(name)}`,
+      name,
+      price,
+      category: group.category,
+      section: group.section,
+      line: group.line,
+      presentation: group.presentation
+    };
   }
 
-  function iconFor(product){
-    const tall = ['Pavita','Galoncito plástico','Damajuana','Galón','Botella grande'].includes(product.container);
-    if(product.container==='Lata') return `<svg viewBox="0 0 100 120" aria-hidden="true"><path d="M29 10h42l5 10v82l-5 8H29l-5-8V20z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M28 25h48M28 94h48" stroke="currentColor" stroke-width="3"/><ellipse cx="50" cy="15" rx="19" ry="5" fill="none" stroke="currentColor" stroke-width="3"/></svg>`;
-    if(product.container==='Orejita') return `<svg viewBox="0 0 110 120" aria-hidden="true"><path d="M36 13h34v14c0 8 13 12 13 23v50c0 8-6 12-14 12H34c-8 0-14-4-14-12V50c0-11 12-15 12-23V13z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M82 50c19-8 22 24 1 26" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
-    if(product.container==='Botella con racimo') return `<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M39 6h22v24c0 8 13 14 13 24v60H26V54c0-10 13-16 13-24z" fill="none" stroke="currentColor" stroke-width="4"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="50" cy="60" r="6"/><circle cx="42" cy="69" r="6"/><circle cx="58" cy="69" r="6"/><circle cx="50" cy="78" r="6"/></g></svg>`;
-    return `<svg viewBox="0 0 100 130" aria-hidden="true"><path d="M${tall?'34':'39'} 6h${tall?'32':'22'}v24c0 8 ${tall?'17':'13'} 14 ${tall?'17':'13'} 25v59H${tall?'17':'26'}V55c0-11 ${tall?'17':'13'}-17 ${tall?'17':'13'}-25z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M${tall?'17':'26'} 72h${tall?'66':'48'}" stroke="currentColor" stroke-width="3"/></svg>`;
+  const allProducts = groups.flatMap(group => group.products.map(([name, price]) => getProduct(group, name, price)));
+  const productById = new Map(allProducts.map(product => [product.id, product]));
+
+  function revealSite() {
+    els.ageGate.hidden = true;
+    els.site.setAttribute("aria-hidden", "false");
+    document.body.classList.remove("age-locked");
   }
-  function filtered(){
-    const f=state.filters;
-    let out=filterEngine.filterProducts(products,f);
-    if(f.sort==='price-asc')out.sort((a,b)=>a.price-b.price||a.index-b.index);
-    if(f.sort==='price-desc')out.sort((a,b)=>b.price-a.price||a.index-b.index);
-    if(f.sort==='name')out.sort((a,b)=>a.name.localeCompare(b.name,'es'));
-    return out;
+
+  function initializeAgeGate() {
+    let verified = false;
+    try { verified = sessionStorage.getItem("aladino-age-verified") === "yes"; } catch (_) {}
+    if (verified) revealSite();
+
+    els.confirmAge.addEventListener("click", () => {
+      try { sessionStorage.setItem("aladino-age-verified", "yes"); } catch (_) {}
+      revealSite();
+      document.querySelector(".hero .button")?.focus();
+    });
+
+    els.denyAge.addEventListener("click", () => {
+      els.ageDenied.hidden = false;
+      els.confirmAge.hidden = true;
+      els.denyAge.hidden = true;
+      els.ageDenied.setAttribute("tabindex", "-1");
+      els.ageDenied.focus();
+    });
   }
-  function productCard(p){const qty=state.cart[p.id]||0;return `<article class="product-card" data-id="${p.id}"><div class="product-visual"><span class="product-code">${p.id}</span>${iconFor(p)}</div><div class="product-body"><p class="product-category">${escapeHTML(p.category)} · ${escapeHTML(p.line)}</p><h3>${escapeHTML(p.name)}</h3><div class="product-meta"><span>${escapeHTML(p.container)}</span><span>${escapeHTML(p.volume)}</span>${p.note?`<span>${escapeHTML(p.note)}</span>`:''}</div><div class="product-buy"><span class="price">${money(p.price)}</span>${qty?stepper(p.id,qty,'card-stepper'):`<button class="add-button" type="button" data-action="add" data-id="${p.id}">Agregar</button>`}</div></div></article>`;}
-  function stepper(id,qty,cls){return `<div class="${cls}" aria-label="Cantidad"><button type="button" data-action="decrease" data-id="${id}" aria-label="Quitar una unidad">−</button><output aria-label="Cantidad seleccionada">${qty}</output><button type="button" data-action="increase" data-id="${id}" aria-label="Agregar una unidad">+</button></div>`;}
-  function renderProducts(){syncDependentFilters();const list=filtered();els.grid.innerHTML=list.map(productCard).join('');els.count.textContent=list.length;els.empty.hidden=list.length>0;els.grid.hidden=list.length===0;renderChips();}
-  function renderChips(){const labels=[];if(state.filters.search)labels.push(`Búsqueda: ${state.filters.search}`);for(const k of ['category','line','volume'])if(state.filters[k])labels.push(state.filters[k]);els.chips.innerHTML=labels.map(x=>`<span class="filter-chip">${escapeHTML(x)}</span>`).join('');}
-  function updateQty(id,delta){if(!byId.has(id))return;const next=(state.cart[id]||0)+delta;if(next<=0)delete state.cart[id];else state.cart[id]=Math.min(next,99);saveCart();renderProducts();renderCart();if(delta>0)showToast(`${byId.get(id).name} agregado`);}
-  function cartStats(){return Object.entries(state.cart).reduce((a,[id,q])=>{const p=byId.get(id);if(p){a.units+=q;a.total+=p.price*q;}return a;},{units:0,total:0});}
-  function renderCart(){const entries=Object.entries(state.cart).filter(([id,q])=>byId.has(id)&&q>0);const stats=cartStats();els.badge.textContent=stats.units;$('#openCart').setAttribute('aria-label',`Abrir carrito, ${stats.units} productos`);els.cartEmpty.hidden=entries.length>0;els.checkout.hidden=entries.length===0;els.cartItems.innerHTML=entries.map(([id,q])=>{const p=byId.get(id);return `<article class="cart-item"><div><h3>${escapeHTML(p.name)}</h3><p>${escapeHTML(p.line)} · ${escapeHTML(p.container)} ${escapeHTML(p.volume)}</p></div><span class="cart-item-price">${money(p.price*q)}</span><div class="cart-item-actions">${stepper(id,q,'cart-stepper')}<button type="button" class="remove-item" data-action="remove" data-id="${id}">Eliminar</button></div></article>`;}).join('');els.total.textContent=money(stats.total);renderWhatsapp();}
-  function buildMessage(){const name=$('#customerName').value.trim();if(!name){$('#customerName').focus();showToast('Escribe tu nombre para enviar el pedido');return null;}const address=$('#customerAddress').value.trim(),note=$('#customerNote').value.trim();const stats=cartStats();const lines=[`*PEDIDO - ${cfg.storeName}*`,`Cliente: ${name}`];if(address)lines.push(`Distrito / dirección: ${address}`);lines.push('', '*Productos:*');Object.entries(state.cart).forEach(([id,q],i)=>{const p=byId.get(id);lines.push(`${i+1}. ${p.name} - ${p.line} - ${p.container} ${p.volume}`,`   ${q} x ${money(p.price)} = ${money(q*p.price)}`);});lines.push('',`*Total referencial: ${money(stats.total)}*`);if(note)lines.push(`Comentario: ${note}`);lines.push('','Solicito confirmar disponibilidad, entrega y forma de pago.');return lines.join('\n');}
-  function renderWhatsapp(){els.whatsapps.innerHTML=cfg.whatsappNumbers.map(w=>`<button class="whatsapp-button" type="button" data-whatsapp="${w.number}"><span aria-hidden="true">✓</span>${w.display}</button>`).join('');}
-  function openCart(){els.drawer.classList.add('open');els.drawer.setAttribute('aria-hidden','false');els.backdrop.hidden=false;document.body.style.overflow='hidden';$('#closeCart').focus();}
-  function closeCart(){els.drawer.classList.remove('open');els.drawer.setAttribute('aria-hidden','true');els.backdrop.hidden=true;document.body.style.overflow='';$('#openCart').focus();}
-  function clearFilters(){state.filters={search:'',category:'',line:'',volume:'',sort:'catalog'};renderProducts();}
-  let toastTimer;function showToast(text){els.toast.textContent=text;els.toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>els.toast.classList.remove('show'),1800);}
-  document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const {action,id}=b.dataset;if(action==='add'||action==='increase')updateQty(id,1);if(action==='decrease')updateQty(id,-1);if(action==='remove'){delete state.cart[id];saveCart();renderProducts();renderCart();}});
-  function applyFilter(key,value){
-    state.filters[key]=value;
-    const adjusted=syncDependentFilters();
-    renderProducts();
-    if(adjusted)showToast('Se ajustaron filtros que ya no eran compatibles');
+
+  function productMatches(product) {
+    if (activeCategory !== "all" && product.category !== activeCategory) return false;
+    if (!searchTerm) return true;
+    const haystack = normalize([product.name, product.line, product.presentation, product.section].join(" "));
+    return haystack.includes(normalize(searchTerm));
   }
-  els.search.addEventListener('input',e=>applyFilter('search',e.target.value));
-  for(const [el,key] of [[els.category,'category'],[els.line,'line'],[els.volume,'volume'],[els.sort,'sort']])el.addEventListener('change',e=>applyFilter(key,e.target.value));
-  $('#clearFilters').addEventListener('click',clearFilters);$('#emptyClear').addEventListener('click',clearFilters);$('#openCart').addEventListener('click',openCart);$('#closeCart').addEventListener('click',closeCart);els.backdrop.addEventListener('click',closeCart);$('#continueShopping').addEventListener('click',closeCart);
-  $('#clearCart').addEventListener('click',()=>{if(confirm('¿Vaciar todos los productos del pedido?')){state.cart={};saveCart();renderProducts();renderCart();}});
-  els.whatsapps.addEventListener('click',e=>{const b=e.target.closest('[data-whatsapp]');if(!b)return;const msg=buildMessage();if(msg)window.open(`https://wa.me/${b.dataset.whatsapp}?text=${encodeURIComponent(msg)}`,'_blank','noopener');});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&els.drawer.classList.contains('open'))closeCart();});
-  renderProducts();renderCart();
+
+  function renderCatalog() {
+    let visibleCount = 0;
+    const sectionMarkup = sections.map(section => {
+      if (activeCategory !== "all" && activeCategory !== section.category) return "";
+      const groupMarkup = groups
+        .filter(group => group.category === section.category)
+        .map(group => {
+          const visibleProducts = group.products
+            .map(([name, price]) => getProduct(group, name, price))
+            .filter(productMatches);
+          if (!visibleProducts.length) return "";
+          visibleCount += visibleProducts.length;
+          const productRows = visibleProducts.map(product => `
+            <li class="product-row">
+              <span class="product-name" title="${product.name}">${product.name}</span>
+              <span class="product-dots" aria-hidden="true"></span>
+              <span class="product-price">S/ ${product.price}</span>
+              <button class="add-product" type="button" data-product-id="${product.id}" aria-label="Agregar ${product.name}, ${group.presentation}, al pedido">+</button>
+            </li>
+          `).join("");
+          return `
+            <article class="catalog-card" data-wide="${visibleProducts.length > 9}">
+              <header class="catalog-card__header">
+                <h3>${group.line}</h3>
+                <span class="catalog-card__presentation">${group.presentation}</span>
+              </header>
+              <ul class="product-list">${productRows}</ul>
+            </article>
+          `;
+        }).join("");
+
+      if (!groupMarkup) return "";
+      return `
+        <section class="catalog-section" id="${section.anchor}">
+          <div class="section-heading"><h2>${section.label}</h2></div>
+          <div class="group-grid">${groupMarkup}</div>
+        </section>
+      `;
+    }).join("");
+
+    els.catalogRoot.innerHTML = sectionMarkup;
+    els.emptyState.hidden = visibleCount !== 0;
+    els.catalogRoot.hidden = visibleCount === 0;
+    els.resultsCount.textContent = visibleCount === 1 ? "1 producto disponible" : `${visibleCount} productos disponibles`;
+  }
+
+  function loadCart() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("aladino-cart") || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveCart() {
+    try { localStorage.setItem("aladino-cart", JSON.stringify(cart)); } catch (_) {}
+  }
+
+  function addToCart(productId) {
+    if (!productById.has(productId)) return;
+    cart[productId] = (cart[productId] || 0) + 1;
+    saveCart();
+    renderCart();
+    showToast("Producto agregado al pedido");
+  }
+
+  function updateQuantity(productId, change) {
+    if (!cart[productId]) return;
+    cart[productId] += change;
+    if (cart[productId] <= 0) delete cart[productId];
+    saveCart();
+    renderCart();
+  }
+
+  function removeFromCart(productId) {
+    delete cart[productId];
+    saveCart();
+    renderCart();
+  }
+
+  function renderCart() {
+    const entries = Object.entries(cart)
+      .map(([id, quantity]) => ({ product: productById.get(id), quantity }))
+      .filter(item => item.product && item.quantity > 0);
+
+    const itemCount = entries.reduce((sum, item) => sum + item.quantity, 0);
+    const total = entries.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+    els.cartCount.textContent = itemCount;
+    els.cartTotal.textContent = formatMoney(total);
+    els.cartEmpty.hidden = entries.length > 0;
+    els.cartItems.hidden = entries.length === 0;
+    els.sendWhatsApp.disabled = entries.length === 0;
+    els.clearCart.disabled = entries.length === 0;
+
+    els.cartItems.innerHTML = entries.map(({ product, quantity }) => `
+      <article class="cart-item">
+        <div>
+          <h3>${product.name}</h3>
+          <p>${product.line} · ${product.presentation}</p>
+        </div>
+        <strong class="cart-item__price">${formatMoney(product.price * quantity)}</strong>
+        <div class="quantity" aria-label="Cantidad de ${product.name}">
+          <button type="button" data-action="decrease" data-product-id="${product.id}" aria-label="Quitar uno">−</button>
+          <span>${quantity}</span>
+          <button type="button" data-action="increase" data-product-id="${product.id}" aria-label="Agregar uno">+</button>
+        </div>
+        <button class="remove-item" type="button" data-action="remove" data-product-id="${product.id}">Eliminar</button>
+      </article>
+    `).join("");
+  }
+
+  function openCart() {
+    els.drawerBackdrop.hidden = false;
+    els.cartDrawer.classList.add("is-open");
+    els.cartDrawer.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    els.closeCart.focus();
+  }
+
+  function closeCart() {
+    els.cartDrawer.classList.remove("is-open");
+    els.cartDrawer.setAttribute("aria-hidden", "true");
+    els.drawerBackdrop.hidden = true;
+    document.body.style.overflow = "";
+    els.openCart.focus();
+  }
+
+  function sendOrder() {
+    const entries = Object.entries(cart)
+      .map(([id, quantity]) => ({ product: productById.get(id), quantity }))
+      .filter(item => item.product && item.quantity > 0);
+    if (!entries.length) return;
+
+    const total = entries.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+    const lines = [
+      "Hola, deseo realizar el siguiente pedido de Aladino:",
+      "",
+      ...entries.map(({ product, quantity }) => `• ${quantity} x ${product.name} — ${product.line}, ${product.presentation} — ${formatMoney(product.price * quantity)}`),
+      "",
+      `Total: ${formatMoney(total)}`,
+      "",
+      "Por favor, confirmen disponibilidad y entrega."
+    ];
+    const url = `https://wa.me/${els.orderPhone.value}?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(url, "_blank", "noopener");
+  }
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    els.toast.textContent = message;
+    els.toast.classList.add("is-visible");
+    toastTimer = setTimeout(() => els.toast.classList.remove("is-visible"), 1800);
+  }
+
+  function bindEvents() {
+    document.querySelector(".category-pills").addEventListener("click", event => {
+      const button = event.target.closest("[data-filter]");
+      if (!button) return;
+      activeCategory = button.dataset.filter;
+      document.querySelectorAll("[data-filter]").forEach(item => item.classList.toggle("is-active", item === button));
+      renderCatalog();
+    });
+
+    els.searchInput.addEventListener("input", () => {
+      searchTerm = els.searchInput.value;
+      renderCatalog();
+    });
+
+    els.clearSearch.addEventListener("click", () => {
+      searchTerm = "";
+      activeCategory = "all";
+      els.searchInput.value = "";
+      document.querySelectorAll("[data-filter]").forEach(item => item.classList.toggle("is-active", item.dataset.filter === "all"));
+      renderCatalog();
+      els.searchInput.focus();
+    });
+
+    els.catalogRoot.addEventListener("click", event => {
+      const button = event.target.closest("[data-product-id]");
+      if (button) addToCart(button.dataset.productId);
+    });
+
+    els.cartItems.addEventListener("click", event => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      const { action, productId } = button.dataset;
+      if (action === "increase") updateQuantity(productId, 1);
+      if (action === "decrease") updateQuantity(productId, -1);
+      if (action === "remove") removeFromCart(productId);
+    });
+
+    els.openCart.addEventListener("click", openCart);
+    els.closeCart.addEventListener("click", closeCart);
+    els.drawerBackdrop.addEventListener("click", closeCart);
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && els.cartDrawer.classList.contains("is-open")) closeCart();
+    });
+
+    els.clearCart.addEventListener("click", () => {
+      cart = {};
+      saveCart();
+      renderCart();
+    });
+    els.sendWhatsApp.addEventListener("click", sendOrder);
+
+    els.menuToggle.addEventListener("click", () => {
+      const open = els.mainNav.classList.toggle("is-open");
+      els.menuToggle.setAttribute("aria-expanded", String(open));
+    });
+    els.mainNav.addEventListener("click", event => {
+      if (event.target.matches("a")) {
+        els.mainNav.classList.remove("is-open");
+        els.menuToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  initializeAgeGate();
+  bindEvents();
+  renderCatalog();
+  renderCart();
 })();

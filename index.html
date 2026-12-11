@@ -3,113 +3,134 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#09090b">
-  <meta name="description" content="Catálogo unitario de Vinos El Aladino. Elige productos uno a uno y arma tu pedido por WhatsApp.">
-  <title>Vinos El Aladino | Catálogo unitario</title>
+  <meta name="description" content="Catálogo unitario Aladino 2026-2027: vinos, piscos, cremas de pisco y complementos.">
+  <meta name="theme-color" content="#080809">
+  <title>Aladino · Catálogo de vinos y piscos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-  <a class="skip-link" href="#catalogo">Ir al catálogo</a>
-  <header class="site-header">
-    <a class="brand" href="#inicio" aria-label="Vinos El Aladino - inicio">
-      <img src="assets/logo-aladino.png" alt="Aladino" width="220" height="51">
-    </a>
-    <nav aria-label="Navegación principal">
-      <a href="#catalogo">Catálogo</a>
-      <a href="#como-comprar">Cómo comprar</a>
-    </nav>
-    <button id="openCart" class="cart-button" type="button" aria-label="Abrir carrito, 0 productos">
-      <span aria-hidden="true">🛒</span><span>Mi pedido</span><strong id="cartBadge">0</strong>
-    </button>
-  </header>
-
-  <main>
-    <section id="inicio" class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow">Catálogo 2026 - 2027 · Precios por unidad</p>
-        <h1>Elige tus productos<br><em>uno a uno</em></h1>
-        <p>Selecciona la variedad y presentación que prefieras, ajusta la cantidad y envía tu pedido listo por WhatsApp.</p>
-        <a class="primary-link" href="#catalogo">Ver los 110 productos</a>
+<body class="age-locked">
+  <section class="age-gate" id="ageGate" role="dialog" aria-modal="true" aria-labelledby="ageTitle" aria-describedby="ageText">
+    <div class="age-gate__glow" aria-hidden="true"></div>
+    <div class="age-gate__panel">
+      <img class="age-gate__logo" src="assets/logo-aladino.png" alt="Aladino">
+      <p class="eyebrow">Bienvenido al catálogo Aladino</p>
+      <h1 id="ageTitle">¿Eres mayor de 18 años?</h1>
+      <p id="ageText">Debes tener la edad legal para consumir bebidas alcohólicas en Perú.</p>
+      <div class="age-gate__actions">
+        <button class="button button--gold" id="confirmAge" type="button">Sí, soy mayor de edad</button>
+        <button class="button button--ghost" id="denyAge" type="button">No, soy menor de edad</button>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <img src="assets/hero-aladino.png" alt="" width="660" height="551">
+      <p class="legal-copy">Tomar bebidas alcohólicas en exceso es dañino.</p>
+      <div class="age-denied" id="ageDenied" hidden>
+        <strong>No puedes ingresar al catálogo.</strong>
+        <span>Este sitio está dirigido exclusivamente a mayores de 18 años.</span>
       </div>
-    </section>
-
-    <section class="benefits" aria-label="Ventajas de compra">
-      <div><span>01</span><strong>Selección individual</strong><small>Cada sabor y presentación es independiente.</small></div>
-      <div><span>02</span><strong>Precios unitarios</strong><small>Importes en soles del catálogo oficial.</small></div>
-      <div><span>03</span><strong>Pedido por WhatsApp</strong><small>Revisa cantidades y envía el resumen.</small></div>
-    </section>
-
-    <section id="catalogo" class="catalog-section">
-      <div class="section-heading">
-        <div><p class="eyebrow">Nuestro catálogo</p><h2>Productos por unidad</h2></div>
-        <p><strong id="resultCount">110</strong> opciones disponibles</p>
-      </div>
-
-      <div class="catalog-tools" aria-label="Filtros del catálogo">
-        <label class="search-field"><span>Buscar</span><input id="searchInput" type="search" placeholder="Nombre, código, línea o presentación…" autocomplete="off"></label>
-        <label><span>Categoría</span><select id="categoryFilter"><option value="">Todas</option></select></label>
-        <label><span>Línea</span><select id="lineFilter"><option value="">Todas</option></select></label>
-        <label><span>Presentación</span><select id="volumeFilter"><option value="">Todas</option></select></label>
-        <label><span>Ordenar</span><select id="sortSelect"><option value="catalog">Orden del catálogo</option><option value="price-asc">Precio: menor a mayor</option><option value="price-desc">Precio: mayor a menor</option><option value="name">Nombre A-Z</option></select></label>
-        <button id="clearFilters" class="clear-button" type="button">Limpiar filtros</button>
-      </div>
-
-      <div id="activeFilters" class="active-filters" aria-live="polite"></div>
-      <div id="productGrid" class="product-grid" aria-live="polite"></div>
-      <div id="emptyState" class="empty-state" hidden>
-        <span aria-hidden="true">◇</span><h3>No encontramos productos</h3><p>Prueba con otro nombre o limpia los filtros.</p>
-        <button type="button" id="emptyClear">Ver todo el catálogo</button>
-      </div>
-    </section>
-
-    <section id="como-comprar" class="how-to">
-      <div><p class="eyebrow">Fácil y directo</p><h2>Cómo hacer tu pedido</h2></div>
-      <ol>
-        <li><span>1</span><div><strong>Busca y elige</strong><p>Agrega cada producto individual a tu pedido.</p></div></li>
-        <li><span>2</span><div><strong>Ajusta cantidades</strong><p>Usa los botones + y - en cada producto o en el carrito.</p></div></li>
-        <li><span>3</span><div><strong>Envía por WhatsApp</strong><p>Completa tus datos y envía el resumen para confirmar disponibilidad y entrega.</p></div></li>
-      </ol>
-    </section>
-  </main>
-
-  <footer>
-    <img src="assets/lampara-aladino.png" alt="" width="72" height="91">
-    <div><strong>Vinos El Aladino</strong><p>Un deseo en cada copa</p></div>
-    <div class="footer-contact"><span>Pedidos y consultas</span><a href="https://wa.me/51928167707">928 167 707</a><a href="https://wa.me/51981527906">981 527 906</a></div>
-    <p class="legal">Tomar bebidas alcohólicas en exceso es dañino. Venta exclusiva para mayores de 18 años.</p>
-  </footer>
-
-  <div id="cartBackdrop" class="backdrop" hidden></div>
-  <aside id="cartDrawer" class="cart-drawer" aria-labelledby="cartTitle" aria-hidden="true">
-    <div class="cart-header">
-      <div><p class="eyebrow">Selección actual</p><h2 id="cartTitle">Mi pedido</h2></div>
-      <button id="closeCart" class="icon-button" type="button" aria-label="Cerrar carrito">×</button>
     </div>
-    <div id="cartItems" class="cart-items"></div>
-    <div id="cartEmpty" class="cart-empty"><span aria-hidden="true">🛒</span><strong>Tu pedido está vacío</strong><p>Agrega productos del catálogo para comenzar.</p><button id="continueShopping" type="button">Explorar productos</button></div>
-    <div id="cartCheckout" class="checkout" hidden>
-      <div class="cart-total"><span>Total referencial</span><strong id="cartTotal">S/ 0.00</strong></div>
-      <p class="checkout-note">La disponibilidad, entrega y pago se confirman por WhatsApp.</p>
-      <div class="customer-fields">
-        <label><span>Nombre *</span><input id="customerName" type="text" autocomplete="name" placeholder="Tu nombre"></label>
-        <label><span>Distrito / dirección</span><input id="customerAddress" type="text" autocomplete="street-address" placeholder="Ej. San Isidro"></label>
-        <label><span>Comentario</span><textarea id="customerNote" rows="2" placeholder="Horario, referencia u otra indicación"></textarea></label>
+  </section>
+
+  <div id="site" class="site" aria-hidden="true">
+    <header class="site-header">
+      <a class="brand" href="#inicio" aria-label="Aladino, ir al inicio">
+        <img src="assets/logo-aladino.png" alt="Aladino">
+        <span>ALADINO</span>
+      </a>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-controls="mainNav" aria-expanded="false">Menú</button>
+      <nav class="main-nav" id="mainNav" aria-label="Navegación principal">
+        <a href="#vinos">Vinos</a>
+        <a href="#piscos">Piscos</a>
+        <a href="#cremas-complementos">Cremas y complementos</a>
+        <a href="#contacto">Contacto</a>
+        <a href="assets/Catalogo_Aladino_2026-2027_unitario.pdf" target="_blank" rel="noopener">PDF</a>
+      </nav>
+      <button class="cart-button" id="openCart" type="button" aria-controls="cartDrawer">
+        <span>Pedido</span><span class="cart-count" id="cartCount">0</span>
+      </button>
+    </header>
+
+    <main>
+      <section class="hero" id="inicio">
+        <div class="hero__ornament" aria-hidden="true"></div>
+        <img class="hero__logo" src="assets/logo-aladino.png" alt="Logo Aladino">
+        <p class="eyebrow">Catálogo 2026 - 2027</p>
+        <h1>Un deseo en cada copa</h1>
+        <p class="hero__intro">Precios por unidad en soles. Elige cada producto y prepara tu pedido por WhatsApp.</p>
+        <a class="button button--gold" href="#catalogo">Ver catálogo</a>
+      </section>
+
+      <section class="catalog-toolbar" id="catalogo" aria-label="Herramientas del catálogo">
+        <label class="search-field" for="searchInput">
+          <span>Buscar producto</span>
+          <input id="searchInput" type="search" placeholder="Ej. Borgoña, Quebranta, 2 L" autocomplete="off">
+        </label>
+        <div class="category-pills" role="group" aria-label="Filtrar por categoría">
+          <button class="pill is-active" type="button" data-filter="all">Todo</button>
+          <button class="pill" type="button" data-filter="vinos">Vinos</button>
+          <button class="pill" type="button" data-filter="piscos">Piscos</button>
+          <button class="pill" type="button" data-filter="cremas-complementos">Cremas y complementos</button>
+        </div>
+        <p class="results-count" id="resultsCount" aria-live="polite"></p>
+      </section>
+
+      <div id="catalogRoot" class="catalog-root"></div>
+      <section class="empty-state" id="emptyState" hidden>
+        <span class="empty-state__diamond" aria-hidden="true"></span>
+        <h2>No encontramos productos</h2>
+        <p>Prueba con otro nombre o vuelve a ver todo el catálogo.</p>
+        <button class="button button--gold" id="clearSearch" type="button">Ver todo el catálogo</button>
+      </section>
+
+      <section class="contact" id="contacto">
+        <img src="assets/logo-aladino.png" alt="Aladino">
+        <p class="eyebrow">Pedidos y consultas</p>
+        <h2>Estamos para atenderte</h2>
+        <div class="contact__numbers">
+          <a href="https://wa.me/51928167707" target="_blank" rel="noopener">928 167 707</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://wa.me/51981527906" target="_blank" rel="noopener">981 527 906</a>
+        </div>
+        <p>Perú</p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Precios por unidad en soles (S/)</span>
+      <strong>Un deseo en cada copa</strong>
+      <span>Tomar bebidas alcohólicas en exceso es dañino.</span>
+    </footer>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-labelledby="cartTitle" aria-hidden="true">
+    <div class="cart-drawer__header">
+      <div>
+        <p class="eyebrow">Tu selección</p>
+        <h2 id="cartTitle">Pedido</h2>
       </div>
-      <p class="send-label">Enviar pedido a:</p>
-      <div id="whatsappButtons" class="whatsapp-buttons"></div>
-      <button id="clearCart" class="clear-cart" type="button">Vaciar pedido</button>
+      <button class="icon-button" id="closeCart" type="button" aria-label="Cerrar pedido">×</button>
+    </div>
+    <div class="cart-items" id="cartItems"></div>
+    <div class="cart-empty" id="cartEmpty">
+      <span>✦</span>
+      <p>Aún no agregaste productos.</p>
+    </div>
+    <div class="cart-summary">
+      <div><span>Total</span><strong id="cartTotal">S/ 0.00</strong></div>
+      <label for="orderPhone">Enviar pedido a</label>
+      <select id="orderPhone">
+        <option value="51928167707">928 167 707</option>
+        <option value="51981527906">981 527 906</option>
+      </select>
+      <button class="button button--gold button--full" id="sendWhatsApp" type="button" disabled>Enviar pedido por WhatsApp</button>
+      <button class="text-button" id="clearCart" type="button" disabled>Vaciar pedido</button>
     </div>
   </aside>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js"></script>
-  <script src="filters.js"></script>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="products.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
